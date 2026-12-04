@@ -20,6 +20,7 @@ import {
 } from "discord.js";
 import banStore from "./banStore";
 import { resolveWelcomeChannel } from "./welcome";
+import { getGuildSettings, setGuildSetting } from "./guildSettings";
 import { buildRoleSelectionOptions, formatRequestedRoles } from "./roleRequestUi";
 import { createBotProfileEmbed, createStandardEmbed } from "./utils/embed";
 
@@ -551,9 +552,10 @@ client.on("guildMemberAdd", async (member) => {
     log.error("Failed to process invite-based auto-role:", e);
   }
 
-  const channel = member.guild.channels.cache.get(WELCOME_CH);
+  const welcomeId = getGuildSettings(member.guild.id).welcomeChannelId || WELCOME_CH;
+  const channel = member.guild.channels.cache.get(welcomeId);
   if (!channel?.isTextBased()) {
-    log.warn(`Welcome channel ${WELCOME_CH} not available for guild ${member.guild.id}`);
+    log.warn(`Welcome channel ${welcomeId} not available for guild ${member.guild.id}`);
     return;
   }
 
@@ -1160,6 +1162,19 @@ client.on("messageCreate", async (message): Promise<void> => {
       const r = await message.channel.send("I couldn't clear the messages. Make sure I have **Manage Messages** permission.");
       cleanup(r, 5000);
     }
+    return;
+  }
+
+  // !setwelcome #channel
+  if (command === "setwelcome") {
+    if (!hasModeratorRole(message.member)) { const r = await message.reply("Only moderators can use this."); cleanup(r); return; }
+    const target = message.mentions.channels.first() ?? message.guild.channels.cache.get((args[0] ?? "").replace(/\D/g, ""));
+    if (!target || !target.isTextBased() || target.isDMBased()) {
+      const r = await message.reply(`Usage: ${PREFIX}setwelcome #channel`); cleanup(r); return;
+    }
+    setGuildSetting(message.guild.id, "welcomeChannelId", target.id);
+    const r = await message.reply(`Welcome messages will now be sent in <#${target.id}>.`);
+    cleanup(r);
     return;
   }
 
